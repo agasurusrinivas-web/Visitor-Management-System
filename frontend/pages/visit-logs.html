@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Visit Logs – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<div class="layout">
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title"><h1>Visit Logs</h1><p>Complete audit trail of all visits</p></div>
+      <div class="header-actions">
+        <button class="icon-btn"><i class="fa-solid fa-bell"></i><span class="badge-dot notif-badge" style="display:none"></span></button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <div class="filters-bar">
+        <div class="filter-search"><i class="fa-solid fa-search"></i><input id="searchInput" placeholder="Search visitor, badge, company..." onkeyup="debounce()"/></div>
+        <input type="date" class="form-control" id="dateFilter" onchange="load(1)" style="width:auto"/>
+        <button class="btn btn-outline" onclick="document.getElementById('dateFilter').value=today();load(1)">Today</button>
+        <button class="btn btn-outline" onclick="document.getElementById('dateFilter').value='';load(1)">All Time</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-list-check" style="color:var(--primary)"></i><h3>Visit Log</h3><span id="totalLogs" class="badge badge-secondary">–</span></div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Visitor</th><th>Category</th><th>Badge</th><th>Host</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Status</th><th>Temp</th></tr></thead>
+              <tbody id="logsTable"><tr><td colspan="9" style="text-align:center;padding:40px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+          <div id="pagination" class="pagination"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+let timer;
+function today() { return new Date().toISOString().split('T')[0]; }
+function debounce() { clearTimeout(timer); timer = setTimeout(() => load(1), 400); }
+
+async function init() {
+  const ok = await Auth.init(); if(!ok) return;
+  initSidebar('logs');
+  document.getElementById('dateFilter').value = today();
+  load(1);
+}
+
+async function load(page) {
+  const search = document.getElementById('searchInput').value;
+  const date = document.getElementById('dateFilter').value;
+  const tbody = document.getElementById('logsTable');
+  tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;padding:30px"><div class="spinner"></div></td></tr>';
+  try {
+    const data = await API.get(`/api/visit-logs?page=${page}&search=${encodeURIComponent(search)}&date=${date}`);
+    document.getElementById('totalLogs').textContent = data.total + ' records';
+    if (!data.logs.length) {
+      tbody.innerHTML = '<tr><td colspan="9"><div class="empty-state"><i class="fa-solid fa-list-check"></i><h3>No logs found</h3></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.logs.map(v => `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="avatar-sm" style="background:${avatarColor(v.full_name)}">${getInitials(v.full_name)}</div>
+            <div><div style="font-weight:600">${v.full_name}</div><div style="font-size:11px;color:var(--gray-500)">${v.company||''} · ${v.phone}</div></div>
+          </div>
+        </td>
+        <td>${categoryBadge(v.category_name, v.color)}</td>
+        <td><code style="font-size:11px;background:var(--gray-100);padding:2px 6px;border-radius:4px">${v.badge_number||'–'}</code></td>
+        <td>${v.host_name||'–'}</td>
+        <td>${formatDateTime(v.check_in_time)}<br><span style="font-size:10px;color:var(--gray-400)">by ${v.checkin_by_name||'?'}</span></td>
+        <td>${v.check_out_time ? formatDateTime(v.check_out_time)+'<br><span style="font-size:10px;color:var(--gray-400)">by '+(v.checkout_by_name||'?')+'</span>' : '–'}</td>
+        <td>${formatDuration(v.duration_mins)}</td>
+        <td>${statusBadge(v.status)}</td>
+        <td>${v.temperature ? v.temperature+'°' : '–'}</td>
+      </tr>`).join('');
+    renderPagination(document.getElementById('pagination'), data.total, page, data.per_page, load);
+  } catch(e) { console.error(e); }
+}
+
+init();
+</script>
+</body>
+</html>

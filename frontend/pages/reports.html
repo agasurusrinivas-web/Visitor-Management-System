@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reports – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    .report-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px; }
+    .summary-cards { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+    .summary-card { background:var(--white); border:1px solid var(--gray-200); border-radius:10px; padding:16px; text-align:center; }
+    .summary-card .val { font-size:26px; font-weight:700; color:var(--gray-800); }
+    .summary-card .lbl { font-size:12px; color:var(--gray-500); margin-top:4px; }
+    @media(max-width:900px){.report-grid,.summary-cards{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<div class="layout">
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title"><h1>Reports & Analytics</h1><p>Visitor insights and statistics</p></div>
+      <div class="header-actions">
+        <button class="icon-btn"><i class="fa-solid fa-bell"></i><span class="badge-dot notif-badge" style="display:none"></span></button>
+        <button class="btn btn-outline" onclick="exportCSV()"><i class="fa-solid fa-download"></i> Export CSV</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <!-- Filters -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body" style="padding:16px">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
+            <div class="form-group" style="margin:0;flex:1;min-width:140px"><label>From Date</label><input type="date" class="form-control" id="fromDate"/></div>
+            <div class="form-group" style="margin:0;flex:1;min-width:140px"><label>To Date</label><input type="date" class="form-control" id="toDate"/></div>
+            <div class="form-group" style="margin:0;flex:1;min-width:140px"><label>Category</label><select class="form-control" id="repCategory"><option value="">All</option></select></div>
+            <button class="btn btn-primary" onclick="loadReport()"><i class="fa-solid fa-filter"></i> Apply Filter</button>
+            <button class="btn btn-outline" onclick="setPreset(30)">Last 30 days</button>
+            <button class="btn btn-outline" onclick="setPreset(7)">Last 7 days</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Summary -->
+      <div class="summary-cards">
+        <div class="summary-card"><div class="val" id="sumTotal">–</div><div class="lbl">Total Visits</div></div>
+        <div class="summary-card"><div class="val" id="sumOut">–</div><div class="lbl">Completed</div></div>
+        <div class="summary-card"><div class="val" id="sumInside">–</div><div class="lbl">Still Inside</div></div>
+        <div class="summary-card"><div class="val" id="sumAvgDur">–</div><div class="lbl">Avg Duration</div></div>
+      </div>
+
+      <!-- Charts -->
+      <div class="report-grid">
+        <div class="card">
+          <div class="card-header"><i class="fa-solid fa-chart-bar" style="color:var(--primary)"></i><h3>Daily Visit Volume</h3></div>
+          <div class="card-body"><canvas id="dailyChart" height="200"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><i class="fa-solid fa-chart-pie" style="color:var(--warning)"></i><h3>Visitor Categories</h3></div>
+          <div class="card-body"><canvas id="catChart" height="200"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Overstay Report -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><i class="fa-solid fa-triangle-exclamation" style="color:var(--danger)"></i><h3>Overstay Report</h3>
+          <span style="font-size:12px;color:var(--gray-500)">Visitors inside > 8 hours</span>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Visitor</th><th>Badge</th><th>Category</th><th>Host</th><th>Check-In</th><th>Hours Inside</th></tr></thead>
+              <tbody id="overstayTable"><tr><td colspan="6" style="text-align:center;padding:20px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detailed Table -->
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-table" style="color:var(--success)"></i><h3>Detailed Visit Records</h3></div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Visitor</th><th>Company</th><th>Category</th><th>Host</th><th>Check In</th><th>Check Out</th><th>Duration</th><th>Status</th></tr></thead>
+              <tbody id="reportTable"><tr><td colspan="8" style="text-align:center;padding:40px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+let reportData = [], dailyChart, catChart;
+
+async function init() {
+  const ok = await Auth.init(); if(!ok) return;
+  initSidebar('reports');
+  const cats = (await API.get('/api/categories')).categories;
+  const sel = document.getElementById('repCategory');
+  cats.forEach(c => sel.innerHTML += `<option value="${c.id}">${c.name}</option>`);
+  setPreset(30);
+}
+
+function setPreset(days) {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - days);
+  const fmt = d => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const d2 = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d2}`;
+  };
+  document.getElementById('fromDate').value = fmt(from);
+  document.getElementById('toDate').value = fmt(to);
+  loadReport();
+}
+
+async function loadReport() {
+  const from = document.getElementById('fromDate').value;
+  const to = document.getElementById('toDate').value;
+  const cat = document.getElementById('repCategory').value;
+  try {
+    const [rpt, overstay] = await Promise.all([
+      API.get(`/api/reports/visits?from=${from}&to=${to}&category=${cat}`),
+      API.get('/api/reports/overstay')
+    ]);
+    reportData = rpt.visits;
+
+    // Summary
+    document.getElementById('sumTotal').textContent = rpt.summary.total;
+    document.getElementById('sumOut').textContent = rpt.summary.checked_out;
+    document.getElementById('sumInside').textContent = rpt.summary.still_inside;
+    document.getElementById('sumAvgDur').textContent = formatDuration(rpt.summary.avg_duration);
+
+    // Daily chart
+    const dailyMap = {};
+    rpt.visits.forEach(v => {
+      const d = v.check_in_time ? v.check_in_time.substring(0, 10) : null;
+      if (d) dailyMap[d] = (dailyMap[d]||0)+1;
+    });
+    const dLabels = Object.keys(dailyMap).sort();
+    const dVals = dLabels.map(d => dailyMap[d]);
+    if (dailyChart) dailyChart.destroy();
+    dailyChart = new Chart(document.getElementById('dailyChart'), {
+      type: 'bar',
+      data: { labels: dLabels.map(d => formatDate(d)), datasets: [{ label: 'Visits', data: dVals, backgroundColor: '#2563eb', borderRadius: 6 }] },
+      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
+
+    // Category chart
+    const catMap = {};
+    const colorMap = {};
+    rpt.visits.forEach(v => { 
+      if (v.category_name) {
+        catMap[v.category_name] = (catMap[v.category_name] || 0) + 1; 
+        colorMap[v.category_name] = v.category_color || '#3498db';
+      }
+    });
+    if (catChart) catChart.destroy();
+    if (Object.keys(catMap).length) {
+      const labels = Object.keys(catMap);
+      const bgColors = labels.map(l => colorMap[l]);
+      catChart = new Chart(document.getElementById('catChart'), {
+        type: 'doughnut',
+        data: { 
+          labels: labels, 
+          datasets: [{ 
+            data: Object.values(catMap), 
+            backgroundColor: bgColors 
+          }] 
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+      });
+    }
+
+    // Overstay table
+    const ob = document.getElementById('overstayTable');
+    ob.innerHTML = overstay.overstay_visitors.length ? overstay.overstay_visitors.map(v => `
+      <tr>
+        <td><div style="font-weight:600">${v.full_name}</div><div style="font-size:11px">${v.phone}</div></td>
+        <td><code style="font-size:11px">${v.badge_number}</code></td>
+        <td>${categoryBadge(v.category_name)}</td>
+        <td>${v.host_name||'–'}</td>
+        <td>${formatDateTime(v.check_in_time)}</td>
+        <td style="color:var(--danger);font-weight:700">${v.hours_inside}h</td>
+      </tr>`).join('') : '<tr><td colspan="6" style="text-align:center;padding:20px;color:var(--gray-400)">No overstay visitors ✓</td></tr>';
+
+    // Detail table
+    const tb = document.getElementById('reportTable');
+    tb.innerHTML = rpt.visits.slice(0,100).map(v => `
+      <tr>
+        <td><div style="font-weight:600">${v.full_name}</div><div style="font-size:11px;color:var(--gray-500)">${v.email||''}</div></td>
+        <td>${v.company||'–'}</td>
+        <td>${categoryBadge(v.category_name)}</td>
+        <td>${v.host_name||'–'}</td>
+        <td>${formatDateTime(v.check_in_time)}</td>
+        <td>${formatDateTime(v.check_out_time)}</td>
+        <td>${formatDuration(v.duration_mins)}</td>
+        <td>${statusBadge(v.status)}</td>
+      </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--gray-400)">No data for selected period</td></tr>';
+  } catch(e) { toast('error','Error', e.message||'Failed to load report'); }
+}
+
+function exportCSV() {
+  if (!reportData.length) { toast('warning','No Data','Load a report first'); return; }
+  const headers = ['Name','Company','Email','Category','Host','Department','Check In','Check Out','Duration (min)','Status'];
+  const rows = reportData.map(v => [v.full_name, v.company||'', v.email||'', v.category_name||'', v.host_name||'', v.department||'', v.check_in_time||'', v.check_out_time||'', Math.round(v.duration_mins)||'', v.status]);
+  const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = `vms-report-${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+  toast('success','Exported', 'CSV file downloaded');
+}
+
+init();
+</script>
+</body>
+</html>

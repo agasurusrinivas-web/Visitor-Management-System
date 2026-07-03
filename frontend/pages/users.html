@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Employees – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<div class="layout">
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title"><h1>Employees</h1><p>System users and access management</p></div>
+      <div class="header-actions">
+        <button class="icon-btn"><i class="fa-solid fa-bell"></i><span class="badge-dot notif-badge" style="display:none"></span></button>
+        <button class="btn btn-primary" id="addUserBtn" onclick="openModal('userModal')"><i class="fa-solid fa-user-plus"></i> Add Employee</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-user-gear" style="color:var(--primary)"></i><h3>System Users</h3></div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Employee</th><th>Contact</th><th>Department</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="usersTable"><tr><td colspan="6" style="text-align:center;padding:40px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- USER MODAL -->
+<div class="modal-overlay" id="userModal">
+  <div class="modal">
+    <div class="modal-header"><i class="fa-solid fa-user-gear" style="color:var(--primary)"></i><h3 id="userModalTitle">Add Employee</h3><button class="modal-close" onclick="closeModal('userModal')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="u_id"/>
+      <div class="form-row">
+        <div class="form-group"><label>Full Name *</label><input class="form-control" id="u_name" placeholder="John Smith"/></div>
+        <div class="form-group"><label>Username *</label><input class="form-control" id="u_username" placeholder="john.smith"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Email *</label><input class="form-control" type="email" id="u_email" placeholder="john@company.com"/></div>
+        <div class="form-group"><label>Phone</label><input class="form-control" id="u_phone" placeholder="9876543210"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Department</label><select class="form-control" id="u_dept"><option value="">Select...</option></select></div>
+        <div class="form-group">
+          <label>Role *</label>
+          <select class="form-control" id="u_role">
+            <option value="employee">Employee (General)</option>
+            <option value="manager">Manager</option>
+            <option value="developer">Developer</option>
+            <option value="hr">HR Specialist</option>
+            <option value="professor">Professor</option>
+            <option value="staff">Office Staff</option>
+            <option value="librarian">Librarian</option>
+            <option value="hod">HOD</option>
+            <option value="receptionist">Receptionist</option>
+            <option value="security">Security</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group" id="pwGroup"><label>Password *</label><input class="form-control" type="password" id="u_password" value="employ123" placeholder="Minimum 6 characters"/></div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px">
+          <input type="checkbox" id="u_active" checked/> Active Account
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('userModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveUser()"><i class="fa-solid fa-save"></i> Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+const ROLE_COLORS = { 
+  admin: 'var(--danger)', 
+  security: 'var(--warning)', 
+  employee: 'var(--success)'
+};
+
+async function init() {
+  const ok = await Auth.init(); if(!ok) return;
+  initSidebar('users');
+  if (!Auth.isAdmin()) {
+    document.getElementById('addUserBtn').style.display = 'none';
+  }
+  const depts = (await API.get('/api/departments')).departments;
+  const dSel = document.getElementById('u_dept');
+  depts.forEach(d => dSel.innerHTML += `<option value="${d.name}">${d.name}</option>`);
+  loadUsers();
+}
+
+async function loadUsers() {
+  const tbody = document.getElementById('usersTable');
+  try {
+    const data = await API.get('/api/users');
+    tbody.innerHTML = data.users.map(u => `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="avatar-sm" style="background:${avatarColor(u.full_name)}">${getInitials(u.full_name)}</div>
+            <div><div style="font-weight:600">${u.full_name}</div><div style="font-size:11px;color:var(--gray-500)">@${u.username}</div></div>
+          </div>
+        </td>
+        <td><div>${u.email}</div><div style="font-size:11px;color:var(--gray-500)">${u.phone||''}</div></td>
+        <td>${u.department||'–'}</td>
+        <td><span class="badge" style="background:${ROLE_COLORS[u.role]||'var(--success)'}22;color:${ROLE_COLORS[u.role]||'var(--success)'};">${u.role}</span></td>
+        <td>${u.is_active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-danger">Inactive</span>'}</td>
+        <td>${Auth.isAdmin() ? `<button class="btn btn-sm btn-outline" onclick="editUser(${JSON.stringify(u).replace(/"/g,'&quot;')})"><i class="fa-solid fa-edit"></i> Edit</button>` : '–'}</td>
+      </tr>`).join('');
+  } catch(e) { tbody.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger">${e.message||'Failed'}</div></td></tr>`; }
+}
+
+function editUser(u) {
+  document.getElementById('userModalTitle').textContent = 'Edit Employee';
+  document.getElementById('u_id').value = u.id;
+  document.getElementById('u_name').value = u.full_name;
+  document.getElementById('u_username').value = u.username;
+  document.getElementById('u_email').value = u.email;
+  document.getElementById('u_phone').value = u.phone||'';
+  document.getElementById('u_dept').value = u.department||'';
+  document.getElementById('u_role').value = u.role;
+  document.getElementById('u_active').checked = u.is_active == 1;
+  document.getElementById('pwGroup').style.display = 'none';
+  openModal('userModal');
+}
+
+async function saveUser() {
+  const id = document.getElementById('u_id').value;
+  const body = {
+    full_name: document.getElementById('u_name').value.trim(),
+    username: document.getElementById('u_username').value.trim(),
+    email: document.getElementById('u_email').value.trim(),
+    phone: document.getElementById('u_phone').value,
+    department: document.getElementById('u_dept').value,
+    role: document.getElementById('u_role').value,
+    is_active: document.getElementById('u_active').checked ? 1 : 0
+  };
+  if (!id) body.password = document.getElementById('u_password').value;
+  if (!body.full_name || !body.email) { toast('error','Required','Name and email required'); return; }
+  try {
+    if (id) await API.put(`/api/users/${id}`, body);
+    else await API.post('/api/users', body);
+    closeModal('userModal');
+    toast('success', id ? 'Updated' : 'Created', body.full_name);
+    loadUsers();
+    document.getElementById('u_id').value='';
+    document.getElementById('pwGroup').style.display='block';
+    document.getElementById('userModalTitle').textContent='Add Employee';
+  } catch(e) { toast('error','Error', e.error||'Save failed'); }
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .activity-item {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 0; border-bottom: 1px solid var(--gray-100);
+    }
+    .activity-item:last-child { border-bottom: none; }
+    .activity-info { flex: 1; }
+    .activity-info .name { font-weight: 600; font-size: 13.5px; }
+    .activity-info .meta { font-size: 11px; color: var(--gray-500); margin-top: 2px; }
+    .quick-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .quick-btn {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 20px 12px; background: var(--white);
+      border: 1px solid var(--gray-200); border-radius: var(--border-radius);
+      cursor: pointer; transition: var(--transition); text-decoration: none; color: var(--gray-700);
+    }
+    .quick-btn:hover { border-color: var(--primary); background: var(--primary-light); color: var(--primary); transform: translateY(-2px); box-shadow: var(--shadow); }
+    .quick-btn i { font-size: 24px; }
+    .quick-btn span { font-size: 12px; font-weight: 600; text-align: center; }
+    @media (max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- MAIN CONTENT -->
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title">
+        <h1>Dashboard</h1>
+        <p id="dateDisplay"></p>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" onclick="window.location.href='checkin.html'" title="Quick Check-In">
+          <i class="fa-solid fa-person-walking-arrow-right"></i>
+        </button>
+        <button class="icon-btn" id="notifBtn" onclick="window.location.href='visit-logs.html'">
+          <i class="fa-solid fa-bell"></i>
+          <span class="badge-dot notif-badge" id="notifDot" style="display:none"></span>
+        </button>
+        <button class="btn btn-primary btn-sm" onclick="window.location.href='checkin.html'">
+          <i class="fa-solid fa-plus"></i> New Visit
+        </button>
+      </div>
+    </header>
+
+    <div class="page-content">
+
+      <!-- STATS -->
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card"><div class="stat-icon blue"><i class="fa-solid fa-users"></i></div><div class="stat-info"><div class="value" id="statToday">–</div><div class="label">Today's Visitors</div></div></div>
+        <div class="stat-card"><div class="stat-icon green"><i class="fa-solid fa-person-walking-arrow-right"></i></div><div class="stat-info"><div class="value" id="statInside">–</div><div class="label">Currently Inside</div></div></div>
+        <div class="stat-card"><div class="stat-icon orange"><i class="fa-solid fa-clock"></i></div><div class="stat-info"><div class="value" id="statPending">–</div><div class="label">Pending Approvals</div></div></div>
+        <div class="stat-card"><div class="stat-icon red"><i class="fa-solid fa-address-book"></i></div><div class="stat-info"><div class="value" id="statTotal">–</div><div class="label">Total Registered</div></div></div>
+      </div>
+
+      <!-- QUICK ACTIONS -->
+      <div class="quick-actions">
+        <a class="quick-btn" href="checkin.html"><i class="fa-solid fa-right-to-bracket"></i><span>Check In Visitor</span></a>
+        <a class="quick-btn" href="visitors.html?new=1"><i class="fa-solid fa-user-plus"></i><span>Register Visitor</span></a>
+        <a class="quick-btn" href="appointments.html?new=1"><i class="fa-solid fa-calendar-plus"></i><span>New Appointment</span></a>
+        <a class="quick-btn" href="active-visitors.html"><i class="fa-solid fa-person-walking-arrow-right"></i><span>Active Visitors</span></a>
+        <a class="quick-btn" href="reports.html"><i class="fa-solid fa-chart-pie"></i><span>View Reports</span></a>
+        <a class="quick-btn" href="blacklist.html"><i class="fa-solid fa-ban"></i><span>Blacklist</span></a>
+      </div>
+
+      <!-- CHARTS & ACTIVITY -->
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <i class="fa-solid fa-chart-line" style="color:var(--primary)"></i>
+            <h3>Weekly Visitor Trend</h3>
+          </div>
+          <div class="card-body">
+            <canvas id="trendChart" height="120"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <i class="fa-solid fa-chart-pie" style="color:var(--warning)"></i>
+            <h3>Visitors by Category</h3>
+          </div>
+          <div class="card-body">
+            <canvas id="categoryChart" height="180"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT ACTIVITY -->
+      <div class="card">
+        <div class="card-header">
+          <i class="fa-solid fa-clock-rotate-left" style="color:var(--success)"></i>
+          <h3>Recent Activity</h3>
+          <a href="visit-logs.html" class="btn btn-outline btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Visitor</th>
+                  <th>Category</th>
+                  <th>Host</th>
+                  <th>Badge</th>
+                  <th>Check In</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="recentTable">
+                <tr><td colspan="6" style="text-align:center;padding:30px"><div class="spinner"></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header"><h3 id="confirmTitle">Confirm</h3></div>
+    <div class="modal-body"><p id="confirmMessage"></p></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('confirmModal')">Cancel</button>
+      <button class="btn btn-danger" id="confirmOk">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+let trendChart, categoryChart;
+
+function customizeDashboardForRole(role) {
+  const statsGrid = document.getElementById('statsGrid');
+  const quickActions = document.querySelector('.quick-actions');
+  const chartsGrid = document.querySelector('.charts-grid');
+
+  if (role === 'security') {
+    statsGrid.innerHTML = `
+      <div class="stat-card"><div class="stat-icon blue"><i class="fa-solid fa-users"></i></div><div class="stat-info"><div class="value" id="statToday">–</div><div class="label">Today's Visitors</div></div></div>
+      <div class="stat-card"><div class="stat-icon green"><i class="fa-solid fa-person-walking-arrow-right"></i></div><div class="stat-info"><div class="value" id="statInside">–</div><div class="label">Currently Inside</div></div></div>
+      <div class="stat-card" style="cursor:pointer" onclick="window.location.href='active-visitors.html'"><div class="stat-icon orange"><i class="fa-solid fa-people-group"></i></div><div class="stat-info"><div class="value" id="statActive">–</div><div class="label">Active Visitors</div></div></div>
+    `;
+    statsGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+
+    quickActions.innerHTML = `
+      <a class="quick-btn" href="checkin.html"><i class="fa-solid fa-right-to-bracket"></i><span>Check In Visitor</span></a>
+      <a class="quick-btn" href="active-visitors.html"><i class="fa-solid fa-person-walking-arrow-right"></i><span>Active Visitors</span></a>
+      <a class="quick-btn" href="blacklist.html"><i class="fa-solid fa-ban"></i><span>Blacklist</span></a>
+    `;
+    quickActions.style.gridTemplateColumns = 'repeat(3, 1fr)';
+
+    if (chartsGrid) chartsGrid.style.display = 'none';
+
+  } else if (role === 'employee') {
+    statsGrid.innerHTML = `
+      <div class="stat-card"><div class="stat-icon blue"><i class="fa-solid fa-users"></i></div><div class="stat-info"><div class="value" id="statToday">–</div><div class="label">My Visitors Today</div></div></div>
+      <div class="stat-card"><div class="stat-icon green"><i class="fa-solid fa-person-walking-arrow-right"></i></div><div class="stat-info"><div class="value" id="statInside">–</div><div class="label">My Guests Inside</div></div></div>
+      <div class="stat-card"><div class="stat-icon orange"><i class="fa-solid fa-clock"></i></div><div class="stat-info"><div class="value" id="statPending">–</div><div class="label">My Pending Approvals</div></div></div>
+    `;
+    statsGrid.style.gridTemplateColumns = 'repeat(3, 1fr)';
+
+    quickActions.innerHTML = `
+      <a class="quick-btn" href="visitors.html?new=1"><i class="fa-solid fa-user-plus"></i><span>Register Visitor</span></a>
+      <a class="quick-btn" href="appointments.html?new=1"><i class="fa-solid fa-calendar-plus"></i><span>New Appointment</span></a>
+    `;
+    quickActions.style.gridTemplateColumns = 'repeat(2, 1fr)';
+
+    if (chartsGrid) chartsGrid.style.display = 'none';
+
+  } else {
+    statsGrid.innerHTML = `
+      <div class="stat-card"><div class="stat-icon blue"><i class="fa-solid fa-users"></i></div><div class="stat-info"><div class="value" id="statToday">–</div><div class="label">Today's Visitors</div></div></div>
+      <div class="stat-card"><div class="stat-icon green"><i class="fa-solid fa-person-walking-arrow-right"></i></div><div class="stat-info"><div class="value" id="statInside">–</div><div class="label">Currently Inside</div></div></div>
+      <div class="stat-card"><div class="stat-icon orange"><i class="fa-solid fa-clock"></i></div><div class="stat-info"><div class="value" id="statPending">–</div><div class="label">Pending Approvals</div></div></div>
+      <div class="stat-card"><div class="stat-icon red"><i class="fa-solid fa-address-book"></i></div><div class="stat-info"><div class="value" id="statTotal">–</div><div class="label">Total Registered</div></div></div>
+    `;
+    statsGrid.style.gridTemplateColumns = 'repeat(4, 1fr)';
+
+    quickActions.innerHTML = `
+      <a class="quick-btn" href="checkin.html"><i class="fa-solid fa-right-to-bracket"></i><span>Check In Visitor</span></a>
+      <a class="quick-btn" href="visitors.html?new=1"><i class="fa-solid fa-user-plus"></i><span>Register Visitor</span></a>
+      <a class="quick-btn" href="appointments.html?new=1"><i class="fa-solid fa-calendar-plus"></i><span>New Appointment</span></a>
+      <a class="quick-btn" href="active-visitors.html"><i class="fa-solid fa-person-walking-arrow-right"></i><span>Active Visitors</span></a>
+      <a class="quick-btn" href="reports.html"><i class="fa-solid fa-chart-pie"></i><span>View Reports</span></a>
+      <a class="quick-btn" href="blacklist.html"><i class="fa-solid fa-ban"></i><span>Blacklist</span></a>
+    `;
+    quickActions.style.gridTemplateColumns = 'repeat(6, 1fr)';
+    if (chartsGrid) chartsGrid.style.display = 'grid';
+  }
+}
+
+async function loadDashboard() {
+  const data = await API.get('/api/dashboard/stats');
+
+  if (document.getElementById('statToday')) document.getElementById('statToday').textContent = data.today_visitors;
+  if (document.getElementById('statInside')) document.getElementById('statInside').textContent = data.currently_inside;
+  if (document.getElementById('statPending')) document.getElementById('statPending').textContent = data.pending_approvals;
+  if (document.getElementById('statTotal')) document.getElementById('statTotal').textContent = data.total_visitors;
+  if (document.getElementById('statActive')) document.getElementById('statActive').textContent = data.currently_inside;
+
+  // Update pending badge in nav
+  if (data.pending_approvals > 0) {
+    document.querySelectorAll('[data-page="appointments"]').forEach(el => {
+      if (!el.querySelector('.nav-badge')) {
+        const b = document.createElement('span');
+        b.className = 'nav-badge';
+        b.textContent = data.pending_approvals;
+        el.appendChild(b);
+      }
+    });
+  }
+
+  // Trend Chart (Admin Only)
+  if (Auth.user.role === 'admin') {
+    const labels = data.weekly_trend.map(r => {
+      const d = new Date(r.date);
+      return d.toLocaleDateString('en-IN', { weekday: 'short', month: 'short', day: 'numeric' });
+    });
+    const counts = data.weekly_trend.map(r => r.count);
+
+    if (trendChart) trendChart.destroy();
+    const ctx1 = document.getElementById('trendChart').getContext('2d');
+    trendChart = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: 'Visitors',
+          data: counts,
+          fill: true,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37,99,235,0.08)',
+          pointBackgroundColor: '#2563eb',
+          pointRadius: 4,
+          tension: 0.4,
+          borderWidth: 2.5
+        }]
+      },
+      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+    });
+
+    // Category Chart
+    if (data.by_category.length > 0) {
+      if (categoryChart) categoryChart.destroy();
+      const ctx2 = document.getElementById('categoryChart').getContext('2d');
+      categoryChart = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: data.by_category.map(r => r.name),
+          datasets: [{ 
+            data: data.by_category.map(r => r.count), 
+            backgroundColor: data.by_category.map(r => r.color || '#3498db') 
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom', labels: { font: { size: 11 } } } } }
+      });
+    } else {
+      document.getElementById('categoryChart').parentElement.innerHTML = '<div class="empty-state" style="padding:30px"><i class="fa-solid fa-chart-pie"></i><p>No visits today yet</p></div>';
+    }
+  }
+
+  // Recent table
+  const tbody = document.getElementById('recentTable');
+  if (!data.recent_activity.length) {
+    tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><i class="fa-solid fa-clock-rotate-left"></i><p>No recent activity</p></div></td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.recent_activity.map(v => `
+    <tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="avatar-sm" style="background:${avatarColor(v.full_name)}">${getInitials(v.full_name)}</div>
+          <div>
+            <div style="font-weight:600">${v.full_name}</div>
+            <div style="font-size:11px;color:var(--gray-500)">${v.company || '–'}</div>
+          </div>
+        </div>
+      </td>
+      <td>${categoryBadge(v.category, null)}</td>
+      <td>${v.host_name || '–'}</td>
+      <td><code style="font-size:11px;background:var(--gray-100);padding:2px 6px;border-radius:4px">${v.badge_number || '–'}</code></td>
+      <td>${formatDateTime(v.check_in_time)}</td>
+      <td>${statusBadge(v.status)}</td>
+    </tr>
+  `).join('');
+}
+
+async function init() {
+  const ok = await Auth.init();
+  if (!ok) return;
+  initSidebar('dashboard');
+  customizeDashboardForRole(Auth.user.role);
+  document.getElementById('dateDisplay').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  await loadDashboard();
+  setInterval(loadDashboard, 30000); // refresh every 30s
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Appointments – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<div class="layout">
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title"><h1>Appointments</h1><p>Manage visit requests & pre-approvals</p></div>
+      <div class="header-actions">
+        <button class="icon-btn"><i class="fa-solid fa-bell"></i><span class="badge-dot notif-badge" style="display:none"></span></button>
+        <button class="btn btn-primary" onclick="openNewAppt()"><i class="fa-solid fa-calendar-plus"></i> New Appointment</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <div class="filters-bar">
+        <select class="form-control" id="statusFilter" onchange="loadAppts(1)" style="width:auto">
+          <option value="">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+        <input type="date" class="form-control" id="dateFilter" onchange="loadAppts(1)" style="width:auto"/>
+        <button class="btn btn-outline" onclick="document.getElementById('statusFilter').value='pending';loadAppts(1)">
+          <i class="fa-solid fa-clock"></i> Show Pending
+        </button>
+        <button class="btn btn-outline" onclick="clearFilters()"><i class="fa-solid fa-times"></i> Clear</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-calendar-check" style="color:var(--primary)"></i><h3>Appointments</h3><span id="totalAppts" class="badge badge-secondary">–</span></div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Visitor</th><th>Host</th><th>Purpose</th><th>Date & Time</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="apptsTable"><tr><td colspan="6" style="text-align:center;padding:40px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+          <div id="pagination" class="pagination"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- NEW APPOINTMENT MODAL -->
+<div class="modal-overlay" id="apptModal">
+  <div class="modal">
+    <div class="modal-header"><i class="fa-solid fa-calendar-plus" style="color:var(--primary)"></i><h3>New Appointment</h3><button class="modal-close" onclick="closeModal('apptModal')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Visitor *</label>
+        <div style="display:flex;gap:8px">
+          <input class="form-control" id="appt_visitor_search" placeholder="Search visitor by name/phone..." onkeyup="searchApptVisitor()"/>
+        </div>
+        <div id="appt_search_results" style="margin-top:8px"></div>
+        <input type="hidden" id="appt_visitor_id"/>
+        <div id="appt_visitor_selected" style="display:none" class="alert alert-success" style="margin-top:8px"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Host Employee *</label><select class="form-control" id="appt_host"><option value="">Select host...</option></select></div>
+        <div class="form-group"><label>Purpose *</label><input class="form-control" id="appt_purpose" placeholder="Meeting, Interview, etc."/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Date *</label><input type="date" class="form-control" id="appt_date"/></div>
+        <div class="form-group"><label>Time</label><input type="time" class="form-control" id="appt_time"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Duration (minutes)</label><input type="number" class="form-control" id="appt_duration" value="60" min="15" step="15"/></div>
+        <div class="form-group"><label>Visitor Count</label><input type="number" class="form-control" id="appt_count" value="1" min="1"/></div>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px">
+          <input type="checkbox" id="appt_preapproved"/> Pre-approved (skip manual approval)
+        </label>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('apptModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveAppt()"><i class="fa-solid fa-save"></i> Create Appointment</button>
+    </div>
+  </div>
+</div>
+
+<!-- APPROVE MODAL -->
+<div class="modal-overlay" id="approveModal">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><i class="fa-solid fa-check-circle" style="color:var(--success)"></i><h3 id="approveTitle">Approve Request</h3><button class="modal-close" onclick="closeModal('approveModal')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <div class="form-group"><label>Note (optional)</label><textarea class="form-control" id="approveNote" rows="3" placeholder="Add an approval note..."></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('approveModal')">Cancel</button>
+      <button class="btn btn-success" id="approveBtn"><i class="fa-solid fa-check"></i> Approve</button>
+      <button class="btn btn-danger" id="rejectBtn"><i class="fa-solid fa-times"></i> Reject</button>
+    </div>
+  </div>
+<!-- QR CODE MODAL -->
+<div class="modal-overlay" id="qrModal">
+  <div class="modal" style="max-width:340px; text-align:center;">
+    <div class="modal-header">
+      <i class="fa-solid fa-qrcode" style="color:var(--primary)"></i>
+      <h3>Visitor Pass QR Code</h3>
+      <button class="modal-close" onclick="closeModal('qrModal')"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="modal-body" style="display:flex; flex-direction:column; align-items:center; gap:16px; padding:20px;">
+      <div id="qrCodeContainer" style="padding:12px; background:white; border:1px solid var(--gray-200); border-radius:12px; display:inline-block; box-shadow:var(--shadow-sm);"></div>
+      <div>
+        <div style="font-weight:700; font-size:16px;" id="qrVisitorName">-</div>
+        <div style="font-size:13px; color:var(--gray-500); margin-top:4px;" id="qrVisitorPhone">-</div>
+        <div style="font-size:12px; background:var(--primary-light); color:var(--primary); padding:4px 8px; border-radius:6px; margin-top:8px; display:inline-block; font-weight:600;" id="qrVisitorPurpose">-</div>
+      </div>
+    </div>
+    <div class="modal-footer" style="justify-content:center;">
+      <button class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa-solid fa-print"></i> Print Pass</button>
+    </div>
+  </div>
+</div>
+
+<script src="../js/app.js"></script>
+<script>
+let users=[], searchTimer2;
+
+async function init() {
+  const ok = await Auth.init(); if(!ok) return;
+  initSidebar('appointments');
+  users = (await API.get('/api/users')).users;
+  const hostSel = document.getElementById('appt_host');
+  users.filter(u=>u.is_active).forEach(u => hostSel.innerHTML += `<option value="${u.id}">${u.full_name} (${u.department||''})</option>`);
+  document.getElementById('appt_date').value = new Date().toISOString().split('T')[0];
+  if (location.search.includes('new=1')) openNewAppt();
+  loadAppts(1);
+}
+
+function clearFilters() {
+  document.getElementById('statusFilter').value='';
+  document.getElementById('dateFilter').value='';
+  loadAppts(1);
+}
+
+async function loadAppts(page) {
+  const status = document.getElementById('statusFilter').value;
+  const date = document.getElementById('dateFilter').value;
+  const tbody = document.getElementById('apptsTable');
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px"><div class="spinner"></div></td></tr>';
+  try {
+    const data = await API.get(`/api/appointments?page=${page}&status=${status}&date=${date}`);
+    document.getElementById('totalAppts').textContent = data.total + ' total';
+    if (!data.appointments.length) {
+      tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><i class="fa-solid fa-calendar-check"></i><h3>No appointments found</h3></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.appointments.map(a => `
+      <tr>
+        <td>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="avatar-sm" style="background:${avatarColor(a.visitor_name)}">${getInitials(a.visitor_name)}</div>
+            <div>
+              <div style="font-weight:600">${a.visitor_name}</div>
+              <div style="font-size:11px;color:var(--gray-500)">${a.visitor_company||''} · ${a.visitor_phone}</div>
+              ${a.visitor_id_type ? `<div style="font-size:10px;color:var(--primary);margin-top:2px"><i class="fa-solid fa-id-card" style="font-size:9px"></i> ${a.visitor_id_type}: ${a.visitor_id_number||'–'}</div>` : ''}
+            </div>
+          </div>
+        </td>
+        <td><div style="font-weight:500">${a.host_name||'–'}</div><div style="font-size:11px;color:var(--gray-500)">${a.department||''}</div></td>
+        <td>${a.purpose}</td>
+        <td><div style="font-weight:500">${formatDate(a.expected_date)}</div><div style="font-size:11px;color:var(--gray-500)">${a.expected_time||''} ${a.expected_duration?'· '+a.expected_duration+'min':''}</div></td>
+        <td>${statusBadge(a.status)}</td>
+        <td>
+          <div style="display:flex;gap:6px">
+            ${a.status==='pending' ? `<button class="btn btn-sm btn-success" onclick="openApprove(${a.id}, 'approve')"><i class="fa-solid fa-check"></i> Approve</button><button class="btn btn-sm btn-danger" onclick="openApprove(${a.id}, 'reject')"><i class="fa-solid fa-times"></i></button>` : ''}
+            ${a.status==='approved' ? `<button class="btn btn-sm btn-primary" onclick="showQRCode('${a.visitor_name}', '${a.visitor_phone}', '${a.purpose}')"><i class="fa-solid fa-qrcode"></i> QR Pass</button><button class="btn btn-sm btn-outline" onclick="window.location.href='checkin.html'"><i class="fa-solid fa-right-to-bracket"></i> Check In</button>` : ''}
+          </div>
+        </td>
+      </tr>
+    `).join('');
+    renderPagination(document.getElementById('pagination'), data.total, page, data.per_page, loadAppts);
+  } catch(e) { tbody.innerHTML = `<tr><td colspan="6"><div class="alert alert-danger">${e.message}</div></td></tr>`; }
+}
+
+function openNewAppt() {
+  document.getElementById('appt_visitor_id').value='';
+  document.getElementById('appt_visitor_search').value='';
+  document.getElementById('appt_search_results').innerHTML='';
+  document.getElementById('appt_visitor_selected').style.display='none';
+  openModal('apptModal');
+}
+
+let apptSearchTimer;
+async function searchApptVisitor() {
+  clearTimeout(apptSearchTimer);
+  apptSearchTimer = setTimeout(async () => {
+    const q = document.getElementById('appt_visitor_search').value.trim();
+    if (!q) return;
+    const data = await API.get(`/api/visitors?search=${encodeURIComponent(q)}&per_page=4`);
+    const res = document.getElementById('appt_search_results');
+    res.innerHTML = data.visitors.map(v => `
+      <div style="border:1px solid var(--gray-200);border-radius:8px;padding:10px;margin-bottom:6px;cursor:pointer" onclick="selectApptVisitor(${v.id},'${v.full_name}','${v.company||''}')">
+        <span style="font-weight:600">${v.full_name}</span> <span style="font-size:12px;color:var(--gray-500)">${v.phone} ${v.company?'· '+v.company:''}</span>
+      </div>
+    `).join('') || '<div style="color:var(--gray-500);font-size:12px;padding:8px">No visitors found</div>';
+  }, 350);
+}
+
+function selectApptVisitor(id, name, company) {
+  document.getElementById('appt_visitor_id').value = id;
+  document.getElementById('appt_search_results').innerHTML = '';
+  document.getElementById('appt_visitor_search').value = '';
+  const sel = document.getElementById('appt_visitor_selected');
+  sel.textContent = `✓ Selected: ${name}${company?' ('+company+')':''}`;
+  sel.style.display = 'block';
+}
+
+async function saveAppt() {
+  const vid = document.getElementById('appt_visitor_id').value;
+  const purpose = document.getElementById('appt_purpose').value.trim();
+  const date = document.getElementById('appt_date').value;
+  if (!vid) { toast('error','Required','Please select a visitor'); return; }
+  if (!purpose || !date) { toast('error','Required','Purpose and date are required'); return; }
+  try {
+    await API.post('/api/appointments', {
+      visitor_id: parseInt(vid),
+      host_user_id: document.getElementById('appt_host').value || null,
+      purpose, expected_date: date,
+      expected_time: document.getElementById('appt_time').value,
+      expected_duration: parseInt(document.getElementById('appt_duration').value)||60,
+      visitor_count: parseInt(document.getElementById('appt_count').value)||1,
+      pre_approved: document.getElementById('appt_preapproved').checked ? 1 : 0
+    });
+    closeModal('apptModal');
+    toast('success','Created','Appointment created successfully');
+    loadAppts(1);
+  } catch(e) { toast('error','Error', e.error||'Failed'); }
+}
+
+let currentApptId;
+function openApprove(id, type) {
+  currentApptId = id;
+  document.getElementById('approveNote').value = '';
+  document.getElementById('approveTitle').textContent = type === 'approve' ? 'Approve Visit Request' : 'Reject Visit Request';
+  document.getElementById('approveBtn').onclick = () => doApprove(id, 'approve');
+  document.getElementById('rejectBtn').onclick = () => doApprove(id, 'reject');
+  if (type === 'reject') {
+    document.getElementById('approveBtn').style.display = 'none';
+    document.getElementById('rejectBtn').style.display = 'inline-flex';
+  } else {
+    document.getElementById('approveBtn').style.display = 'inline-flex';
+    document.getElementById('rejectBtn').style.display = 'none';
+  }
+  openModal('approveModal');
+}
+
+async function doApprove(id, action) {
+  const note = document.getElementById('approveNote').value;
+  try {
+    const res = await API.post(`/api/appointments/${id}/${action}`, { note });
+    closeModal('approveModal');
+    toast('success', action === 'approve' ? 'Approved' : 'Rejected', 'Appointment updated');
+    loadAppts(1);
+    if (action === 'approve' && res.qr_data) {
+      showQRCode(res.visitor.full_name, res.visitor.phone, res.visitor.purpose);
+    }
+  } catch(e) { toast('error','Error', e.error||'Failed'); }
+}
+
+function showQRCode(name, phone, purpose) {
+  document.getElementById('qrVisitorName').textContent = name;
+  document.getElementById('qrVisitorPhone').textContent = phone;
+  document.getElementById('qrVisitorPurpose').textContent = purpose;
+  
+  const qrData = `Name: ${name}\nPhone: ${phone}\nPurpose: ${purpose}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(qrData)}`;
+  
+  document.getElementById('qrCodeContainer').innerHTML = `<img src="${qrUrl}" alt="QR Code" style="display:block; width:180px; height:180px;" />`;
+  openModal('qrModal');
+}
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Blacklist – VMS</title>
+  <link rel="stylesheet" href="../css/style.css"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+<div class="layout">
+  <div class="main-content">
+    <header class="top-header">
+      <div class="header-title"><h1>Blacklist</h1><p>Manage restricted visitors</p></div>
+      <div class="header-actions">
+        <button class="icon-btn"><i class="fa-solid fa-bell"></i><span class="badge-dot notif-badge" style="display:none"></span></button>
+        <button class="btn btn-danger" onclick="openModal('addBlModal')"><i class="fa-solid fa-ban"></i> Add to Blacklist</button>
+      </div>
+    </header>
+
+    <div class="page-content">
+      <div class="alert alert-warning" style="margin-bottom:20px">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        Blacklisted visitors will be automatically denied entry when scanned at check-in. The system checks phone number and email.
+      </div>
+
+      <div class="card">
+        <div class="card-header"><i class="fa-solid fa-ban" style="color:var(--danger)"></i><h3>Blacklisted Visitors</h3><span id="blCount" class="badge badge-danger">–</span></div>
+        <div class="card-body" style="padding:0">
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>Visitor</th><th>Contact</th><th>Company</th><th>Reason</th><th>Added By</th><th>Date</th><th>Action</th></tr></thead>
+              <tbody id="blTable"><tr><td colspan="7" style="text-align:center;padding:40px"><div class="spinner"></div></td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD TO BLACKLIST MODAL -->
+<div class="modal-overlay" id="addBlModal">
+  <div class="modal">
+    <div class="modal-header"><i class="fa-solid fa-ban" style="color:var(--danger)"></i><h3>Add Visitor to Blacklist</h3><button class="modal-close" onclick="closeModal('addBlModal')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>Search Visitor</label>
+        <input class="form-control" id="bl_search" placeholder="Search by name or phone..." onkeyup="blSearch()"/>
+        <div id="bl_results" style="margin-top:8px"></div>
+        <input type="hidden" id="bl_visitor_id"/>
+        <div id="bl_selected" style="display:none;margin-top:8px" class="alert alert-warning"></div>
+      </div>
+      <div class="form-group"><label>Reason for Blacklisting *</label><textarea class="form-control" id="bl_reason" rows="3" placeholder="Explain why this visitor is being blacklisted..."></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('addBlModal')">Cancel</button>
+      <button class="btn btn-danger" onclick="addBlacklist()"><i class="fa-solid fa-ban"></i> Add to Blacklist</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM MODAL -->
+<div class="modal-overlay" id="confirmModal"><div class="modal" style="max-width:400px"><div class="modal-header"><h3 id="confirmTitle">Confirm</h3></div><div class="modal-body"><p id="confirmMessage"></p></div><div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('confirmModal')">Cancel</button><button class="btn btn-danger" id="confirmOk">Confirm</button></div></div></div>
+
+<script src="../js/app.js"></script>
+<script>
+let blTimer;
+async function init() {
+  const ok = await Auth.init(); if(!ok) return;
+  initSidebar('blacklist');
+  load();
+}
+
+async function load() {
+  const tbody = document.getElementById('blTable');
+  try {
+    const data = await API.get('/api/blacklist');
+    document.getElementById('blCount').textContent = data.blacklist.length;
+    if (!data.blacklist.length) {
+      tbody.innerHTML = '<tr><td colspan="7"><div class="empty-state"><i class="fa-solid fa-ban"></i><h3>No blacklisted visitors</h3><p>All visitors are currently allowed access</p></div></td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.blacklist.map(b => `
+      <tr style="background:var(--danger-light)">
+        <td>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="avatar-sm" style="background:var(--danger)">${getInitials(b.full_name)}</div>
+            <div style="font-weight:600">${b.full_name}</div>
+          </div>
+        </td>
+        <td>${b.phone||'–'}</td>
+        <td>${b.company||'–'}</td>
+        <td><div style="max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${b.reason}">${b.reason}</div></td>
+        <td>${b.added_by_name||'–'}</td>
+        <td>${formatDate(b.created_at)}</td>
+        <td>${Auth.isAdmin() ? `<button class="btn btn-sm btn-success" onclick="removeBlacklist(${b.id},'${b.full_name}')"><i class="fa-solid fa-circle-check"></i> Remove</button>` : '–'}</td>
+      </tr>`).join('');
+  } catch(e) { tbody.innerHTML = `<tr><td colspan="7"><div class="alert alert-danger">${e.message}</div></td></tr>`; }
+}
+
+async function blSearch() {
+  clearTimeout(blTimer);
+  blTimer = setTimeout(async () => {
+    const q = document.getElementById('bl_search').value.trim();
+    if (!q) return;
+    const data = await API.get(`/api/visitors?search=${encodeURIComponent(q)}&per_page=5`);
+    document.getElementById('bl_results').innerHTML = data.visitors.map(v => `
+      <div style="border:1px solid var(--gray-200);border-radius:8px;padding:10px;margin-bottom:6px;cursor:pointer" onclick="selectBl(${v.id},'${v.full_name}','${v.phone}')">
+        <span style="font-weight:600">${v.full_name}</span> <span style="font-size:12px;color:var(--gray-500)">${v.phone} ${v.company?'· '+v.company:''}</span>
+      </div>`).join('') || '<div style="color:var(--gray-400);padding:8px;font-size:12px">No visitors found</div>';
+  }, 350);
+}
+
+function selectBl(id, name, phone) {
+  document.getElementById('bl_visitor_id').value = id;
+  document.getElementById('bl_results').innerHTML = '';
+  document.getElementById('bl_search').value = '';
+  const s = document.getElementById('bl_selected');
+  s.textContent = `⚠ Selected: ${name} (${phone})`;
+  s.style.display = 'block';
+}
+
+async function addBlacklist() {
+  const vid = document.getElementById('bl_visitor_id').value;
+  const reason = document.getElementById('bl_reason').value.trim();
+  if (!vid) { toast('error','Required','Please select a visitor'); return; }
+  if (!reason) { toast('error','Required','Reason is required'); return; }
+  try {
+    await API.post('/api/blacklist', { visitor_id: parseInt(vid), reason });
+    closeModal('addBlModal');
+    toast('warning','Blacklisted','Visitor added to blacklist');
+    load();
+    document.getElementById('bl_visitor_id').value='';
+    document.getElementById('bl_reason').value='';
+    document.getElementById('bl_selected').style.display='none';
+  } catch(e) { toast('error','Error', e.error||'Failed'); }
+}
+
+function removeBlacklist(id, name) {
+  confirm(`Remove "${name}" from blacklist? They will be allowed entry again.`, async () => {
+    await API.delete(`/api/blacklist/${id}`);
+    toast('success','Removed', name + ' removed from blacklist');
+    load();
+  }, 'Remove from Blacklist');
+}
+
+init();
+</script>
+</body>
+</html>
