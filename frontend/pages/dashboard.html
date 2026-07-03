@@ -303,7 +303,7 @@ async function loadDashboard() {
 }
 
 async function init() {
-  const ok = await Auth.init();
+  const ok = await Auth.checkSession();
   if (!ok) return;
   initSidebar('dashboard');
   customizeDashboardForRole(Auth.user.role);

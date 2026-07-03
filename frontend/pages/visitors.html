@@ -84,7 +84,7 @@
 let categories = [], currentPage = 1, searchTimer;
 
 async function init() {
-  const ok = await Auth.init();
+  const ok = await Auth.checkSession();
   if (!ok) return;
   initSidebar('visitors');
   const data = await API.get('/api/categories');

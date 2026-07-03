@@ -49,10 +49,8 @@ body {
 /* Layout Styles */
 .layout { display: flex; min-height: 100vh; }
 
-/* Sidebar Navigation styling */
-.sidebar {
-  display: none !important;
-}
+/* sidebar hidden — using top nav bar instead */
+.sidebar { display: none !important; }
 
 .sidebar-logo {
   padding: 20px;

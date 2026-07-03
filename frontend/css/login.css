@@ -5,9 +5,6 @@
   display: flex; width: 100%; min-height: 100vh; align-items: center; justify-content: center; background: #ffffff;
 }
 
-.login-left {
-  display: none;
-}
 
 .login-right {
   width: 100%;

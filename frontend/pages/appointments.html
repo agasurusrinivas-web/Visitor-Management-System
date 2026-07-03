@@ -129,7 +129,7 @@
 let users=[], searchTimer2;
 
 async function init() {
-  const ok = await Auth.init(); if(!ok) return;
+  const ok = await Auth.checkSession(); if(!ok) return;
   initSidebar('appointments');
   users = (await API.get('/api/users')).users;
   const hostSel = document.getElementById('appt_host');

@@ -108,7 +108,7 @@
 <script src="../js/app.js"></script>
 <script>
 async function init() {
-  const ok = await Auth.init(); if(!ok) return;
+  const ok = await Auth.checkSession(); if(!ok) return;
   initSidebar('active');
   load();
   setInterval(load, 15000);

@@ -274,7 +274,7 @@ let selectedVisitor = null;
 let categories = [], users = [];
 
 async function init() {
-  const ok = await Auth.init();
+  const ok = await Auth.checkSession();
   if (!ok) return;
   initSidebar('checkin');
   initTabs('.tab-btn', '.tab-panel');

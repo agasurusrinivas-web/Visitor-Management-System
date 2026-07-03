@@ -25,9 +25,9 @@ echo Starting VMS server...
 echo Open your browser at: http://localhost:5000
 echo.
 echo Default Login Credentials:
-echo   Admin:        admin / admin123
-echo   Security:     security1 / admin123
-echo   Employee:     john.doe / admin123
+echo   Admin:      admin@gmail.com / admin@gmail.com
+echo   Security:   security@gmail.com / security123
+echo   Employee:   employee@gmail.com / employ123
 echo.
 echo Press Ctrl+C to stop the server
 echo.

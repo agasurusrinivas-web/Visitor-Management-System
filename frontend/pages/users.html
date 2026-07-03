@@ -90,7 +90,7 @@ const ROLE_COLORS = {
 };
 
 async function init() {
-  const ok = await Auth.init(); if(!ok) return;
+  const ok = await Auth.checkSession(); if(!ok) return;
   initSidebar('users');
   if (!Auth.isAdmin()) {
     document.getElementById('addUserBtn').style.display = 'none';

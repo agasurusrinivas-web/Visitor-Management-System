@@ -1,0 +1,34 @@
+# python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# virtual environment — never commit this
+venv/
+.venv/
+env/
+
+# database (regenerated from schema.sql on first run)
+*.db
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# OS junk
+desktop.ini
+
+# logs
+*.log
+
+# uploads (user content, not part of source)
+uploads/*
+!uploads/.gitkeep

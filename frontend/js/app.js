@@ -1,34 +1,29 @@
-/*    VMS - Shared App Utilities */
+/*  VMS — shared utilities and UI helpers  */
 
-// Base wrapper for API calls to Flask backend
 const API = {
   BASE: '',
 
   async req(method, path, body = null) {
-    console.log("API Call: " + method + " -> " + path); // debug api path
     const opts = {
       method: method,
       credentials: 'include',
-      headers: { 
-        'Content-Type': 'application/json' 
-      }
+      headers: { 'Content-Type': 'application/json' }
     };
-    
+
     if (body) {
       opts.body = JSON.stringify(body);
     }
-    
+
     try {
       const res = await fetch(this.BASE + path, opts);
       const data = await res.json();
-      
+
       if (!res.ok) {
-        console.warn("API response status is not OK:", data);
         throw { status: res.status, ...data };
       }
       return data;
+
     } catch (err) {
-      console.error("Fetch request failed for path " + path + ":", err);
       throw err;
     }
   },
@@ -39,102 +34,99 @@ const API = {
   delete(path) { return API.req('DELETE', path); }
 };
 
-// AUTHENTICATION STATE & HELPER METHODS
+
+// --- session management ---
+
 const Auth = {
   user: null,
 
-  // Check if user has active session on page init
-  async init() {
-    console.log("Checking active login status...");
+  async checkSession() {
     try {
       const data = await API.get('/api/auth/me');
-      if (!data.authenticated) { 
-        console.log("User not logged in, redirecting to login page");
-        window.location.href = '/'; 
-        return false; 
+      if (!data.authenticated) {
+        window.location.href = '/';
+        return false;
       }
       this.user = data.user;
-      console.log("Session verified: User is " + this.user.username);
       return true;
-    } catch (error) { 
-      console.log("Authentication check error, going back to index");
-      window.location.href = '/'; 
-      return false; 
+    } catch (error) {
+      window.location.href = '/';
+      return false;
     }
   },
 
   async logout() {
-    console.log("Logging out user...");
     await API.post('/api/auth/logout');
     window.location.href = '/';
   },
 
-  hasRole(...roles) { 
-    // Map custom sub-roles to standard 'employee' group permission
-    const effectiveRole = (this.user?.role !== 'admin' && this.user?.role !== 'security') ? 'employee' : this.user?.role;
-    return roles.includes(effectiveRole) || roles.includes(this.user?.role); 
+  hasRole(...roles) {
+    // custom sub-roles (hr, professor etc) map to 'employee' for permissions
+    const effective = (this.user?.role !== 'admin' && this.user?.role !== 'security')
+      ? 'employee' : this.user?.role;
+    return roles.includes(effective) || roles.includes(this.user?.role);
   },
+
   isAdmin() { return this.user?.role === 'admin'; },
   isSecurity() { return this.user?.role === 'security'; },
   isEmployee() { return this.user?.role !== 'admin' && this.user?.role !== 'security'; }
 };
 
-// TOAST NOTIFICATIONS HELPER
+
+// --- toast popups ---
+
 function toast(type, title, msg, duration = 3500) {
   let container = document.getElementById('toastContainer');
   if (!container) {
-    // build container element if missing
     container = document.createElement('div');
     container.id = 'toastContainer';
     document.body.appendChild(container);
   }
-  
-  const icons = { 
-    success: 'fa-circle-check', 
-    error: 'fa-circle-xmark', 
-    warning: 'fa-triangle-exclamation', 
-    info: 'fa-circle-info' 
+
+  const icons = {
+    success: 'fa-circle-check',
+    error: 'fa-circle-xmark',
+    warning: 'fa-triangle-exclamation',
+    info: 'fa-circle-info'
   };
-  
-  const iconClass = icons[type] || icons.info;
+
   const t = document.createElement('div');
   t.className = 'toast ' + type;
-  
-  // construct html body for toast block
-  let innerHtml = '<i class="fa-solid ' + iconClass + '"></i>';
-  innerHtml += '<div class="toast-body">';
-  innerHtml += '  <div class="title">' + title + '</div>';
-  if (msg) {
-    innerHtml += '  <div class="msg">' + msg + '</div>';
-  }
-  innerHtml += '</div>';
-  t.innerHTML = innerHtml;
-  
+
+  let html = '<i class="fa-solid ' + (icons[type] || icons.info) + '"></i>';
+  html += '<div class="toast-body">';
+  html += '<div class="title">' + title + '</div>';
+  if (msg) html += '<div class="msg">' + msg + '</div>';
+  html += '</div>';
+  t.innerHTML = html;
   container.appendChild(t);
-  
-  // fade out toast smoothly
-  setTimeout(() => { 
-    t.style.opacity = '0'; 
-    t.style.transform = 'translateX(30px)'; 
-    t.style.transition = 'all 0.3s ease'; 
-    
-    setTimeout(() => {
-      t.remove();
-    }, 300); 
+
+  // fade out after delay
+  setTimeout(() => {
+    t.style.opacity = '0';
+    t.style.transform = 'translateX(30px)';
+    t.style.transition = 'all 0.3s ease';
+    setTimeout(() => t.remove(), 300);
   }, duration);
 }
 
-// MODAL
+
+// --- modals ---
+
 function openModal(id) { document.getElementById(id)?.classList.add('show'); }
 function closeModal(id) { document.getElementById(id)?.classList.remove('show'); }
-function closeAllModals() { document.querySelectorAll('.modal-overlay.show').forEach(m => m.classList.remove('show')); }
+function closeAllModals() {
+  document.querySelectorAll('.modal-overlay.show').forEach(m => m.classList.remove('show'));
+}
 
-// Click outside to close
+// close if user clicks the overlay background
 document.addEventListener('click', (e) => {
   if (e.target.classList.contains('modal-overlay')) closeAllModals();
 });
 
-// SIDEBAR
+
+// --- top nav bar ---
+
 function renderHeaderBrand() {
   const header = document.querySelector('.top-header');
   if (!header) return;
@@ -198,38 +190,40 @@ function renderPageSubnav(activeItem) {
     { page: 'logs', href: 'visit-logs.html', label: 'Visit Logs', role: 'admin' }
   ];
 
-  const visibleItems = items.filter(item => {
+  // show all nav items except the current page
+  const visible = items.filter(item => {
     if (item.page === activeItem) return false;
     if (!item.role) return true;
-    const roles = item.role.split(',');
-    return roles.includes(user?.role);
+    return item.role.split(',').includes(user?.role);
   });
 
-  nav.innerHTML = visibleItems.map(item => `
-    <a class="subnav-link" href="${item.href}">${item.label}</a>
-  `).join('');
+  nav.innerHTML = visible.map(item =>
+    `<a class="subnav-link" href="${item.href}">${item.label}</a>`
+  ).join('');
 }
 
 function initSidebar(activeItem) {
   const user = Auth.user;
   if (!user) return;
 
+  // these elements might exist in older page templates
   const sidebarUserName = document.getElementById('sidebarUserName');
   const sidebarUserRole = document.getElementById('sidebarUserRole');
   const sidebarAvatar = document.getElementById('sidebarAvatar');
 
   if (sidebarUserName && sidebarUserRole && sidebarAvatar) {
-    const initials = user.full_name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase();
     sidebarUserName.textContent = user.full_name;
     sidebarUserRole.textContent = user.role;
-    sidebarAvatar.textContent = initials;
+    sidebarAvatar.textContent = getInitials(user.full_name);
   }
 
+  // highlight active nav item
   document.querySelectorAll('.nav-item').forEach(item => {
     item.classList.remove('active');
     if (item.dataset.page === activeItem) item.classList.add('active');
   });
 
+  // hide nav items the current role can't access
   if (!Auth.hasRole('admin')) {
     document.querySelectorAll('[data-role]').forEach(el => {
       const roles = el.dataset.role.split(',');
@@ -250,23 +244,32 @@ async function loadNotificationCount() {
       el.textContent = count;
       el.style.display = count > 0 ? 'inline' : 'none';
     });
-  } catch {}
+  } catch (e) { /* notifications are non-critical */ }
 }
 
-// FORMAT HELPERS
+
+// --- formatting helpers ---
+
 function formatDate(dt) {
   if (!dt) return '–';
-  return new Date(dt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(dt).toLocaleDateString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric'
+  });
 }
 
 function formatDateTime(dt) {
   if (!dt) return '–';
-  return new Date(dt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(dt).toLocaleString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
 }
 
 function formatTime(dt) {
   if (!dt) return '–';
-  return new Date(dt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return new Date(dt).toLocaleTimeString('en-IN', {
+    hour: '2-digit', minute: '2-digit'
+  });
 }
 
 function formatDuration(mins) {
@@ -275,109 +278,99 @@ function formatDuration(mins) {
   return `${Math.floor(mins / 60)}h ${Math.round(mins % 60)}m`;
 }
 
-// Get initials from user's full name (for avatar)
 function getInitials(name) {
   if (!name) return '?';
-  
-  // split by spaces to extract letters
   const parts = name.trim().split(' ');
   let initials = '';
   for (let i = 0; i < parts.length; i++) {
-    if (parts[i].length > 0) {
-      initials += parts[i][0];
-    }
+    if (parts[i].length > 0) initials += parts[i][0];
   }
-  
-  // keep max 2 characters
   return initials.slice(0, 2).toUpperCase();
 }
 
 function avatarColor(name) {
-  const colors = ['#2563eb','#7c3aed','#059669','#d97706','#dc2626','#0891b2','#db2777'];
+  const palette = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#db2777'];
   let hash = 0;
   for (const c of (name || '')) hash = c.charCodeAt(0) + ((hash << 5) - hash);
-  return colors[Math.abs(hash) % colors.length];
+  return palette[Math.abs(hash) % palette.length];
 }
 
-// Helper to display styled HTML badge for status values
+
+// --- status & category badges ---
+
 function statusBadge(status) {
-  const map = {
-    checked_in: ['success', 'In Premises'],
+  const styles = {
+    checked_in:  ['success', 'In Premises'],
     checked_out: ['secondary', 'Checked Out'],
-    overstay: ['danger', 'Overstay'],
-    pending: ['warning', 'Pending'],
-    approved: ['success', 'Approved'],
-    rejected: ['danger', 'Rejected'],
-    cancelled: ['secondary', 'Cancelled'],
+    overstay:    ['danger', 'Overstay'],
+    pending:     ['warning', 'Pending'],
+    approved:    ['success', 'Approved'],
+    rejected:    ['danger', 'Rejected'],
+    cancelled:   ['secondary', 'Cancelled'],
   };
-  
-  let match = map[status];
-  if (!match) {
-    match = ['secondary', status];
-  }
-  
-  const cls = match[0];
-  const label = match[1];
-  
-  // Return standard html badge template string
+
+  const [cls, label] = styles[status] || ['secondary', status];
   return '<span class="badge badge-' + cls + '">' + label + '</span>';
 }
 
 function categoryBadge(name, color) {
   if (!name) return '–';
   const bg = color || '#3498db';
-  const text = lightenColor(bg);
   return `<span class="badge" style="background:${bg}22;color:${bg};border:1px solid ${bg}44">${name}</span>`;
 }
 
-function lightenColor(hex) { return hex; }
 
-// PAGINATION
+// --- pagination ---
+
 function renderPagination(container, total, page, perPage, onPage) {
   const totalPages = Math.ceil(total / perPage);
   if (totalPages <= 1) { container.innerHTML = ''; return; }
-  
+
   container.innerHTML = '';
-  
+
+  // prev button
   const prevBtn = document.createElement('button');
   prevBtn.className = 'page-btn';
   prevBtn.innerHTML = '<i class="fa-solid fa-chevron-left"></i>';
-  if (page <= 1) {
-    prevBtn.disabled = true;
-  } else {
-    prevBtn.addEventListener('click', () => onPage(page - 1));
-  }
+  if (page <= 1) prevBtn.disabled = true;
+  else prevBtn.addEventListener('click', () => onPage(page - 1));
   container.appendChild(prevBtn);
-  
+
+  // page numbers
   for (let i = Math.max(1, page - 2); i <= Math.min(totalPages, page + 2); i++) {
     const btn = document.createElement('button');
     btn.className = `page-btn ${i === page ? 'active' : ''}`;
     btn.textContent = i;
-    const targetPage = i;
-    btn.addEventListener('click', () => onPage(targetPage));
+    const target = i;
+    btn.addEventListener('click', () => onPage(target));
     container.appendChild(btn);
   }
-  
+
+  // next button
   const nextBtn = document.createElement('button');
   nextBtn.className = 'page-btn';
   nextBtn.innerHTML = '<i class="fa-solid fa-chevron-right"></i>';
-  if (page >= totalPages) {
-    nextBtn.disabled = true;
-  } else {
-    nextBtn.addEventListener('click', () => onPage(page + 1));
-  }
+  if (page >= totalPages) nextBtn.disabled = true;
+  else nextBtn.addEventListener('click', () => onPage(page + 1));
   container.appendChild(nextBtn);
 }
 
-// CONFIRM DIALOG
+
+// --- confirm dialog ---
+
 function confirm(message, onConfirm, title = 'Confirm Action') {
   document.getElementById('confirmTitle').textContent = title;
   document.getElementById('confirmMessage').textContent = message;
-  document.getElementById('confirmOk').onclick = () => { closeModal('confirmModal'); onConfirm(); };
+  document.getElementById('confirmOk').onclick = () => {
+    closeModal('confirmModal');
+    onConfirm();
+  };
   openModal('confirmModal');
 }
 
-// TAB SWITCHER
+
+// --- tab switcher ---
+
 function initTabs(tabsSelector, panelsSelector) {
   document.querySelectorAll(tabsSelector).forEach(btn => {
     btn.addEventListener('click', () => {
